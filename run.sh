@@ -5,7 +5,19 @@ set -euo pipefail # 'e' stops in case of regular commands failure, 'u' identify 
 
 cd "$(dirname "$0")"
 
-source .venv-linux/bin/activate
+if [ -n "$VIRTUAL_ENV" ]; then
+    echo "Using active virtual environment: $VIRTUAL_ENV"
+
+elif [ -f ".venv-linux/bin/activate" ]; then
+    source .venv-linux/bin/activate
+
+elif [ -f "$HOME/.venvs/dead_sea_subsidence/bin/activate" ]; then
+    source "$HOME/.venvs/dead_sea_subsidence/bin/activate"
+
+else
+    echo "Error: Virtual environment not found."
+    exit 1
+fi
 
 mkdir -p output
 
