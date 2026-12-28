@@ -27,9 +27,9 @@ python generate_data.py
 echo "Analyzing displacement..."
 
 if [[ "${1:-}" == "--gui" ]]; then
-    python analyze.py | tee output/analysis.log # run and display graph if graphic environment is available
+    python analyze.py | tee output/analysis.log # GUI mode: run and display graph if graphic environment is available (bash run.sh --gui)
 else
-    MPLBACKEND=Agg python analyze.py | tee output/analysis.log #  run without display
+    MPLBACKEND=Agg python analyze.py | tee output/analysis.log #  Headless mode: run without display (bash run.sh)
 fi
 
 echo "Analysis completed."
