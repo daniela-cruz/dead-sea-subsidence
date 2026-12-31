@@ -1,7 +1,3 @@
-'''
-    Measure the displacement in the known center of the small sinkhole (not the pixel of minimal value throughout the entire raster)
-'''
-from pathlib import Path
 
 import numpy as np
 import geopandas as gpd
@@ -13,91 +9,84 @@ from rasterio.features import geometry_mask
 from rasterio.plot import plotting_extent
 
 from filters import gaussian_denoise
+from paths import OUTPUT_DIR, ensure_directories
 
 
-BASE_DIR = Path(__file__).resolve().parent
-OUTPUT_DIR = BASE_DIR / "output"
-OUTPUT_DIR.mkdir(exist_ok=True)
+DEFAULT_SIGMAS = (0, 0.5, 1, 2, 3)
+DEFAULT_THRESHOLD = -5.0
+SMALL_FEATURE_CENTER = (53, 67)
 
-# 1. Generate data:
-rng = np.random.default_rng(42) # Pseudo random numbers
 
-# Generate a spatial grid
-rows, cols = np.indices((80, 100))
+def generate_fields(seed=42):
+    """Generate synthetic deformation and measurement fields."""
 
-# Broad deformation feature
-large_feature = -30 * np.exp(
-    -((cols - 30)**2 + (rows - 30)**2)
-    / (2 * 6**2)
-)
+    rng = np.random.default_rng(seed)
 
-# Small deformation feature
-small_feature = -25 * np.exp(
-    -((cols - 67)**2 + (rows - 53)**2)
-    / (2 * 1.5**2)
-)
+    rows, cols = np.indices((80, 100))
 
-truth = large_feature + small_feature
+    large_feature = -30 * np.exp(
+        -((cols - 30)**2 + (rows - 30)**2)
+        / (2 * 6**2)
+    )
 
-# Add measurement noise
-noise = rng.normal(0, 5, truth.shape)
-measured = truth + noise
+    small_feature = -25 * np.exp(
+        -((cols - 67)**2 + (rows - 53)**2)
+        / (2 * 1.5**2)
+    )
 
-# Simulate missing measurements
-measured[rng.random(truth.shape) < 0.04] = np.nan
-measured[:, 92:] = np.nan
+    truth = large_feature + small_feature
 
-# Keep the small feature's center valid
-measured[53, 67] = truth[53, 67] + 2
+    noise = rng.normal(0, 5, truth.shape)
+    measured = truth + noise
 
-valid = np.isfinite(measured)
+    measured[rng.random(truth.shape) < 0.04] = np.nan
+    measured[:, 92:] = np.nan
 
-transform = from_origin(
-    190000, 600000, 3, 3
-)
+    # Keep the small feature's center valid.
+    measured[SMALL_FEATURE_CENTER] = (
+        truth[SMALL_FEATURE_CENTER] + 2
+    )
 
-# 2. Generate polygons:
-radius = 6 # radius of a circle the polygon is vectored in
-polygons = gpd.GeoDataFrame(
-    {"id": [1, 2]},
-    geometry=[
-        Point(
-            190000 + 3 * 33.5,
-            600000 - 3 * 30.5
-        ).buffer(24),
+    transform = from_origin(
+        190000, 600000, 3, 3
+    )
 
-        Point(
-            190000 + 3 * 68.5,
-            600000 - 3 * 53.5
-        ).buffer(radius)
-    ],
-    crs="EPSG:2039"
-)
+    return truth, measured, transform
 
-inside = geometry_mask(
-    polygons.geometry,
-    out_shape=truth.shape,
-    transform=transform,
-    invert=True
-)
 
-# 3. Compare between filter levels:
+def generate_polygons():
+    """Generate synthetic regions of interest."""
 
-sigmas = [0, 0.5, 1, 2, 3]
-threshold = -5
+    return gpd.GeoDataFrame(
+        {"id": [1, 2]},
+        geometry=[
+            Point(
+                190000 + 3 * 33.5,
+                600000 - 3 * 30.5
+            ).buffer(24),
 
-B = inside & valid
+            Point(
+                190000 + 3 * 68.5,
+                600000 - 3 * 53.5
+            ).buffer(6)
+        ],
+        crs="EPSG:2039"
+    )
 
-results = {}
 
-print(
-    f"{'Sigma':>6} "
-    f"{'RMSE':>10} "
-    f"{'Small peak':>12} "
-    f"{'IoU':>10}"
-)
+def evaluate_filter(
+    truth,
+    measured,
+    inside,
+    sigma,
+    threshold
+):
+    """Apply a filter and calculate performance metrics."""
 
-for sigma in sigmas:
+    if sigma < 0:
+        raise ValueError("Sigma must be non-negative")
+
+    valid = np.isfinite(measured)
 
     if sigma == 0:
         filtered = measured.copy()
@@ -107,6 +96,7 @@ for sigma in sigmas:
         )
 
     A = valid & (filtered < threshold)
+    B = inside & valid
 
     intersection = np.count_nonzero(A & B)
     union = np.count_nonzero(A | B)
@@ -119,74 +109,162 @@ for sigma in sigmas:
         )
     )
 
-    small_peak = filtered[53, 67]
+    small_peak = filtered[SMALL_FEATURE_CENTER]
 
-    results[sigma] = filtered # save results in a dictionary "results[sigma]"
-    
+    metrics = {
+        "sigma": float(sigma),
+        "rmse": float(rmse),
+        "small_peak": float(small_peak),
+        "iou": float(iou)
+    }
 
-    print(
-        f"{sigma:6.1f} "
-        f"{rmse:10.3f} "
-        f"{small_peak:12.3f} "
-        f"{iou:10.3f}"
-    )
+    return filtered, metrics
 
-# 4. Display results:
 
-fig, axes = plt.subplots(
-    1, 3,
-    figsize=(12, 4),
-    layout="constrained"
-)
-
-fields = [
+def create_figure(
     truth,
     measured,
-    results[1]
-]
+    filtered,
+    transform,
+    polygons,
+    sigma
+):
+    """Create the spatial filtering comparison figure."""
 
-titles = [
-    "True field",
-    "Measurements",
-    "Filtered (sigma=1)"
-]
-
-for ax, field, title in zip(axes, fields, titles):
-
-    im = ax.imshow(
-        field,
-        extent=plotting_extent(field, transform),
-        cmap="RdBu",
-        vmin=-35,
-        vmax=35
+    fig, axes = plt.subplots(
+        1, 3,
+        figsize=(12, 4),
+        layout="constrained"
     )
 
-    polygons.boundary.plot(
-        ax=ax,
-        color="black",
-        linewidth=1
+    fields = [
+        truth,
+        measured,
+        filtered
+    ]
+
+    titles = [
+        "True field",
+        "Measurements",
+        f"Filtered (sigma={sigma:g})"
+    ]
+
+    for ax, field, title in zip(axes, fields, titles):
+
+        im = ax.imshow(
+            field,
+            extent=plotting_extent(field, transform),
+            cmap="RdBu",
+            vmin=-35,
+            vmax=35
+        )
+
+        polygons.boundary.plot(
+            ax=ax,
+            color="black",
+            linewidth=1
+        )
+
+        ax.set_title(title)
+        ax.set_xlabel("Easting (m)")
+
+        ax.ticklabel_format(
+            style="plain",
+            useOffset=False
+        )
+
+    axes[0].set_ylabel("Northing (m)")
+
+    fig.colorbar(
+        im,
+        ax=axes,
+        label="LOS displacement (mm)",
+        shrink=0.8
     )
 
-    ax.set_title(title)
-    ax.set_xlabel("Easting (m)")
+    return fig
 
-    ax.ticklabel_format(
-        style="plain",
-        useOffset=False
+
+def run_experiment(
+    sigma=1.0,
+    threshold=DEFAULT_THRESHOLD,
+    save=True
+):
+    """Run a spatial filtering experiment."""
+
+    ensure_directories()
+
+    truth, measured, transform = generate_fields()
+    polygons = generate_polygons()
+
+    inside = geometry_mask(
+        polygons.geometry,
+        out_shape=truth.shape,
+        transform=transform,
+        invert=True
     )
 
-axes[0].set_ylabel("Northing (m)")
+    results = []
 
-fig.colorbar(
-    im,
-    ax=axes,
-    label="LOS displacement (mm)",
-    shrink=0.8
-)
+    # Include the selected sigma in the comparison.
+    sigmas = sorted(set(DEFAULT_SIGMAS + (sigma,)))
 
-fig.savefig(
-    OUTPUT_DIR / "filter_comparison.png",
-    dpi=200
-)
+    for current_sigma in sigmas:
 
-plt.close(fig)
+        filtered, metrics = evaluate_filter(
+            truth,
+            measured,
+            inside,
+            current_sigma,
+            threshold
+        )
+
+        results.append(metrics)
+
+        if current_sigma == sigma:
+            selected_field = filtered
+
+    fig = create_figure(
+        truth,
+        measured,
+        selected_field,
+        transform,
+        polygons,
+        sigma
+    )
+
+    if save:
+        fig.savefig(
+            OUTPUT_DIR / "filter_comparison.png",
+            dpi=200
+        )
+
+    return results, fig
+
+
+def main():
+    """Command-line entry point."""
+
+    results, fig = run_experiment()
+
+    print(
+        f"{'Sigma':>6} "
+        f"{'RMSE':>10} "
+        f"{'Small peak':>12} "
+        f"{'IoU':>10}"
+    )
+
+    for row in results:
+
+        print(
+            f"{row['sigma']:6.1f} "
+            f"{row['rmse']:10.3f} "
+            f"{row['small_peak']:12.3f} "
+            f"{row['iou']:10.3f}"
+        )
+
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    main()

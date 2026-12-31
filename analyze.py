@@ -1,28 +1,21 @@
 
-from pathlib import Path
-
 import numpy as np
 import geopandas as gpd
 import rasterio
-from rasterio.mask import mask
-from rasterio.plot import show
 import matplotlib.pyplot as plt
 
+from rasterio.mask import mask
+from rasterio.plot import show
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-OUTPUT_DIR = BASE_DIR / "output"
-
-OUTPUT_DIR.mkdir(exist_ok=True)
+from paths import DATA_DIR, OUTPUT_DIR, ensure_directories
 
 
-def main():
+def load_data():
+    """Load spatial data and extract valid measurements."""
 
     polygons = gpd.read_file(
         DATA_DIR / "subsidence.gpkg"
     )
-
-    fig, ax = plt.subplots(figsize=(8, 7))
 
     with rasterio.open(
         DATA_DIR / "displacement.tif"
@@ -30,7 +23,7 @@ def main():
 
         polygons = polygons.to_crs(src.crs)
 
-        clipped, transform = mask(
+        clipped, _ = mask(
             src,
             [polygons.geometry.iloc[0]],
             crop=True,
@@ -41,30 +34,46 @@ def main():
         values = clipped.compressed()
         values = values[np.isfinite(values)]
 
-        if values.size == 0:
-            print("No valid measurements")
-            return
+        raster = src.read(1, masked=True)
+        transform = src.transform
 
-        print(f"Count:  {values.size}")
-        print(f"Mean:   {values.mean():.2f} mm")
-        print(f"Median: {np.median(values):.2f} mm")
-        print(f"Std:    {values.std():.2f} mm")
-        print(f"Min:    {values.min():.2f} mm")
+    return raster, transform, polygons, values
 
-        show(
-            src.read(1, masked=True),
-            transform=src.transform,
-            ax=ax,
-            cmap="RdBu",
-            vmin=-32,
-            vmax=32
-        )
 
-        polygons.boundary.plot(
-            ax=ax,
-            color="black",
-            linewidth=2
-        )
+def calculate_statistics(values):
+    """Calculate descriptive statistics."""
+
+    if values.size == 0:
+        raise ValueError("No valid measurements")
+
+    return {
+        "count": int(values.size),
+        "mean": float(values.mean()),
+        "median": float(np.median(values)),
+        "std": float(values.std()),
+        "min": float(values.min())
+    }
+
+
+def create_figure(raster, transform, polygons):
+    """Create the spatial deformation figure."""
+
+    fig, ax = plt.subplots(figsize=(8, 7))
+
+    show(
+        raster,
+        transform=transform,
+        ax=ax,
+        cmap="RdBu",
+        vmin=-32,
+        vmax=32
+    )
+
+    polygons.boundary.plot(
+        ax=ax,
+        color="black",
+        linewidth=2
+    )
 
     fig.colorbar(
         ax.images[0],
@@ -76,13 +85,45 @@ def main():
     ax.set_ylabel("Northing (m)")
     ax.set_title("Land deformation analysis")
 
-    fig.savefig(
-        OUTPUT_DIR / "deformation_map.png",
-        dpi=200,
-        bbox_inches="tight"
+    return fig
+
+
+def run_analysis(save=True):
+    """Execute the complete spatial analysis."""
+
+    ensure_directories()
+
+    raster, transform, polygons, values = load_data()
+
+    statistics = calculate_statistics(values)
+
+    fig = create_figure(
+        raster, transform, polygons
     )
 
+    if save:
+        fig.savefig(
+            OUTPUT_DIR / "deformation_map.png",
+            dpi=200,
+            bbox_inches="tight"
+        )
+
+    return statistics, fig
+
+
+def main():
+    """Command-line entry point."""
+
+    statistics, fig = run_analysis()
+
+    print(f"Count:  {statistics['count']}")
+    print(f"Mean:   {statistics['mean']:.2f} mm")
+    print(f"Median: {statistics['median']:.2f} mm")
+    print(f"Std:    {statistics['std']:.2f} mm")
+    print(f"Min:    {statistics['min']:.2f} mm")
+
     plt.show()
+    plt.close(fig)
 
 
 if __name__ == "__main__":
