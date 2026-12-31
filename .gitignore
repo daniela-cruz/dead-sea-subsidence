@@ -18,3 +18,7 @@ output/
 # Local configuration and secrets
 .env
 .env.*
+
+# PyInstaller generated build artifacts
+/build/
+/dist/

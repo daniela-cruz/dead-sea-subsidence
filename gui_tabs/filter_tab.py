@@ -11,12 +11,16 @@ from tkinter import ttk
 
 from gui_tabs.base_tab import BaseTab
 from gui_tabs.help_window import HelpWindow
+from gui_tabs.tooltip import ToolTip
+from gui_tabs.scrollable_frame import ScrollableFrame
+
 from spatial_experiment import run_experiment
 
 
 class FilterTab(BaseTab):
     """Interactive spatial filtering and detection analysis."""
 
+    
     def __init__(self, parent, status_callback):
 
         super().__init__(parent, status_callback)
@@ -24,55 +28,86 @@ class FilterTab(BaseTab):
         self.sigma = tk.DoubleVar(value=1.0)
         self.threshold = tk.DoubleVar(value=-5.0)
 
+        self.help_window = None
+
         self.create_description()
         self.create_layout()
         self.create_controls()
-        
         self.create_results_table()
         self.create_detection_summary()
 
-        self.help_window = None
 
-        ttk.Button(
-            self.sidebar,
-            text="Understanding the results",
-            command=self.show_help
-        ).pack(fill="x", pady=(10, 0))
-
+    
     def create_description(self):
+        """Create a fixed header with contextual help."""
+
+        header = ttk.Frame(self)
+        header.pack(fill="x", pady=(0, 10))
+
+        help_button = ttk.Button(
+            header,
+            text="?",
+            width=3,
+            command=self.show_help
+        )
+
+        help_button.pack(
+            side=tk.RIGHT,
+            padx=(10, 0)
+        )
+
+        ToolTip(
+            help_button,
+            "Understanding the results"
+        )
 
         ttk.Label(
-            self,
+            header,
             text=(
                 "Investigate the trade-off between noise "
                 "reduction and preservation of spatial "
                 "deformation features."
             ),
-            wraplength=1000
-        ).pack(anchor="w", pady=(0, 10))
+            wraplength=500
+        ).pack(
+            side=tk.LEFT,
+            fill="x",
+            expand=True
+        )
 
+
+    
     def create_layout(self):
-        """Separate controls from scientific visualization."""
+        """Separate scrollable controls from visualization."""
 
         content = ttk.Frame(self)
         content.pack(fill="both", expand=True)
 
-        # The visualization column receives additional
-        # space whenever the application window is resized.
+        # The plot receives additional horizontal space
+        # whenever the application window is enlarged.
         content.columnconfigure(0, weight=0)
         content.columnconfigure(1, weight=1)
         content.rowconfigure(0, weight=1)
 
-        self.sidebar = ttk.Frame(content)
+        # Scrollable sidebar.
+        self.scrollable_sidebar = ScrollableFrame(
+            content,
+            width=300
+        )
 
-        self.sidebar.grid(
+        self.scrollable_sidebar.grid(
             row=0,
             column=0,
-            sticky="ns",
+            sticky="nsew",
             padx=(0, 10)
         )
 
-        # BaseTab uses plot_frame when embedding a figure.
+        # Existing controls and tables can continue
+        # using self.sidebar as their parent.
+        self.sidebar = self.scrollable_sidebar.content
+
+        # The scientific visualization remains independent
+        # of the sidebar's scrolling mechanism.
         self.plot_frame = ttk.Frame(content)
 
         self.plot_frame.grid(
@@ -80,6 +115,7 @@ class FilterTab(BaseTab):
             column=1,
             sticky="nsew"
         )
+
 
     def create_controls(self):
 
