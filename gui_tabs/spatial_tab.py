@@ -6,6 +6,7 @@ from gui_tabs.base_tab import BaseTab
 
 from generate_data import generate_all
 from analyze import run_analysis
+from data_preview import run_preview, load_preview_data
 from paths import DATA_DIR
 
 
@@ -18,6 +19,7 @@ class SpatialTab(BaseTab):
 
         self.create_description()
         self.create_controls()
+        self.create_metadata_panel()
         self.create_statistics()
         self.create_plot_area()
 
@@ -48,6 +50,48 @@ class SpatialTab(BaseTab):
             text="Run analysis",
             command=self.analyze
         ).pack(side=tk.LEFT)
+
+    def create_metadata_panel(self):
+        """Create a compact input metadata panel."""
+
+        frame = ttk.LabelFrame(
+            self,
+            text="Input data properties",
+            padding=8
+        )
+
+        frame.pack(fill="x", pady=(10, 0))
+
+        self.metadata_text = tk.StringVar(
+            value=(
+                "Generate synthetic data "
+                "to inspect input properties."
+            )
+        )
+
+        ttk.Label(
+            frame,
+            textvariable=self.metadata_text,
+            wraplength=780
+        ).pack(anchor="w")
+
+    def update_metadata(self, metadata):
+        """Display metadata read from the actual input files."""
+
+        text = (
+            f"Raster: {metadata['width']} × "
+            f"{metadata['height']} pixels"
+            f"  |  Resolution: "
+            f"{metadata['resolution_x']:g} × "
+            f"{metadata['resolution_y']:g} m"
+            f"  |  CRS: {metadata['crs']}\n"
+            f"Valid pixels: {metadata['valid_pixels']}/"
+            f"{metadata['total_pixels']}"
+            f"  |  NoData: {metadata['nodata']:g}"
+            f"  |  ROI polygons: {metadata['polygon_count']}"
+        )
+
+        self.metadata_text.set(text)
 
     def create_statistics(self):
 
@@ -114,8 +158,15 @@ class SpatialTab(BaseTab):
             for variable in self.stat_vars.values():
                 variable.set("--")
 
+            metadata, figure = run_preview()
+
+            self.update_metadata(metadata)
+            self.display_figure(figure)
+
             self.set_status(
-                "Synthetic spatial data generated successfully."
+                "Synthetic data generated successfully. "
+                "Input preview ready. "
+                "Run analysis to calculate statistics."
             )
 
         except Exception as error:
@@ -139,6 +190,10 @@ class SpatialTab(BaseTab):
                 path.exists() for path in required_files
             ):
                 generate_all()
+
+            _, _, _, metadata = load_preview_data()
+
+            self.update_metadata(metadata)
 
             statistics, figure = run_analysis()
 
