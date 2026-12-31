@@ -133,6 +133,12 @@ Normalized Gaussian filtering accounts for missing measurements by separately fi
 
 This reduces the influence of missing observations on neighboring valid measurements.
 
+For a detailed mathematical description of the
+deformation model, filtering algorithm, detection
+metrics, and temporal regression, see:
+
+[Scientific Model and Numerical Methods](docs/scientific_model.md).
+
 ## Software Architecture
 
 The application separates scientific computation from graphical presentation and deployment infrastructure.
@@ -392,6 +398,6 @@ Potential extensions include:
 
 ## Development Context
 
-Developed as a self-directed scientific programming project combining physics, numerical modeling, geospatial analysis, signal processing, and software engineering.
+Developed as a self directed scientific programming project combining physics, numerical modeling, geospatial analysis, signal processing, and software engineering.
 
-AI-assisted development was used as part of an iterative learning, implementation, testing, and debugging process.
+
