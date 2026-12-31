@@ -1,6 +1,6 @@
 from gui_tabs.timeseries_tab import TimeSeriesTab
 from gui_tabs.filter_tab import FilterTab
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
 
 import tkinter as tk
 from tkinter import ttk
@@ -145,7 +145,7 @@ class Application(tk.Tk):
         self.filter_tab.clear_figure()
         self.timeseries_tab.clear_figure()
 
-        plt.close("all")
+        # plt.close("all")
 
         self.quit()
         self.destroy()

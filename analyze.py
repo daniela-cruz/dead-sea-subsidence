@@ -2,7 +2,8 @@
 import numpy as np
 import geopandas as gpd
 import rasterio
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
+from matplotlib.figure import Figure # Independent graphic display
 
 from rasterio.mask import mask
 from rasterio.plot import show
@@ -55,10 +56,14 @@ def calculate_statistics(values):
     }
 
 
-def create_figure(raster, transform, polygons):
+def create_figure(raster, transform, polygons, figure=None):
     """Create the spatial deformation figure."""
 
-    fig, ax = plt.subplots(figsize=(8, 7))
+    if figure is None:
+        figure = Figure(figsize=(8, 7))
+
+    fig = figure
+    ax = fig.add_subplot(111)
 
     show(
         raster,
@@ -88,7 +93,7 @@ def create_figure(raster, transform, polygons):
     return fig
 
 
-def run_analysis(save=True):
+def run_analysis(save=True, figure=None):
     """Execute the complete spatial analysis."""
 
     ensure_directories()
@@ -98,7 +103,10 @@ def run_analysis(save=True):
     statistics = calculate_statistics(values)
 
     fig = create_figure(
-        raster, transform, polygons
+        raster,
+        transform,
+        polygons,
+        figure=figure
     )
 
     if save:
@@ -111,19 +119,30 @@ def run_analysis(save=True):
     return statistics, fig
 
 
+
 def main():
     """Command-line entry point."""
 
-    statistics, fig = run_analysis()
+    import matplotlib.pyplot as plt
 
-    print(f"Count:  {statistics['count']}")
-    print(f"Mean:   {statistics['mean']:.2f} mm")
-    print(f"Median: {statistics['median']:.2f} mm")
-    print(f"Std:    {statistics['std']:.2f} mm")
-    print(f"Min:    {statistics['min']:.2f} mm")
+    fig = plt.figure(figsize=(8, 7))
 
-    plt.show()
-    plt.close(fig)
+    try:
+
+        statistics, fig = run_analysis(figure=fig)
+
+        print(f"Count:  {statistics['count']}")
+        print(f"Mean:   {statistics['mean']:.2f} mm")
+        print(f"Median: {statistics['median']:.2f} mm")
+        print(f"Std:    {statistics['std']:.2f} mm")
+        print(f"Min:    {statistics['min']:.2f} mm")
+
+        plt.show()
+
+    finally:
+
+        plt.close(fig)
+
 
 
 if __name__ == "__main__":

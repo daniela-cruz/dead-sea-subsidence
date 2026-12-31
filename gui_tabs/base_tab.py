@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
 
 from matplotlib.backends.backend_tkagg import (
     FigureCanvasTkAgg,
@@ -34,8 +34,28 @@ class BaseTab(ttk.Frame):
             pady=10
         )
 
+    # def clear_figure(self):
+    #     """Remove the previous figure and release resources."""
+
+    #     if self.toolbar is not None:
+    #         self.toolbar.destroy()
+    #         self.toolbar = None
+
+    #     if self.canvas is not None:
+    #         self.canvas.get_tk_widget().destroy()
+    #         self.canvas = None
+
+    #     if self.figure is not None:
+    #         plt.close(self.figure)
+    #         self.figure = None
+
+
+        
     def clear_figure(self):
-        """Remove the previous figure and release resources."""
+        """Remove the previous figure and release GUI resources."""
+
+        if self.canvas is not None:
+            self.canvas.toolbar = None
 
         if self.toolbar is not None:
             self.toolbar.destroy()
@@ -45,9 +65,9 @@ class BaseTab(ttk.Frame):
             self.canvas.get_tk_widget().destroy()
             self.canvas = None
 
-        if self.figure is not None:
-            plt.close(self.figure)
-            self.figure = None
+        self.figure = None
+
+
 
     def display_figure(self, figure):
         """Embed a Matplotlib figure inside the tab."""

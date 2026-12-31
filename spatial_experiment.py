@@ -1,7 +1,8 @@
 
 import numpy as np
 import geopandas as gpd
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
+from matplotlib.figure import Figure # Independent graphic window
 
 from shapely.geometry import Point
 from rasterio.transform import from_origin
@@ -131,11 +132,12 @@ def create_figure(
 ):
     """Create the spatial filtering comparison figure."""
 
-    fig, axes = plt.subplots(
-        1, 3,
+    fig = Figure(
         figsize=(12, 4),
         layout="constrained"
-    )
+    ) # For independent graph window
+
+    axes = fig.subplots(1, 3)
 
     fields = [
         truth,
@@ -263,7 +265,8 @@ def main():
             f"{row['iou']:10.3f}"
         )
 
-    plt.close(fig)
+    # plt.close(fig)
+
 
 
 if __name__ == "__main__":

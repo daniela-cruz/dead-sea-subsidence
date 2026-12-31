@@ -3,7 +3,8 @@ import argparse
 
 import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
+from matplotlib.figure import Figure # For independent graphic window
 
 from scipy.stats import linregress
 
@@ -81,7 +82,10 @@ def calculate_rates(clean):
 def create_figure(clean, results, min_coherence):
     """Create a time-series figure with regression lines."""
 
-    fig, ax = plt.subplots(figsize=(8, 5))
+    # fig, ax = plt.subplots(figsize=(8, 5))
+    # Independent graphic window display:
+    fig = Figure(figsize=(8, 5))
+    ax = fig.add_subplot(111)
 
     for row in results.itertuples(index=False):
 
@@ -195,7 +199,7 @@ def main():
 
     print(results.to_string(index=False))
 
-    plt.close(fig)
+    # plt.close(fig)
 
 
 if __name__ == "__main__":
