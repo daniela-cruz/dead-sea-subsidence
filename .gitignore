@@ -22,3 +22,7 @@ output/
 # PyInstaller generated build artifacts
 /build/
 /dist/
+
+# Automatically generated PyInstaller specifications
+/DeadSeaSubsidence.spec
+/DeadSeaSubsidence_Standalone.spec

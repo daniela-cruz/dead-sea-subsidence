@@ -1,0 +1,5 @@
+# Application dependencies
+-r requirements.txt
+
+# Windows executable packaging
+pyinstaller==6.22.3
